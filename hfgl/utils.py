@@ -6,6 +6,7 @@ import torch
 from everyvoice import logger
 from everyvoice.utils import pydantic_validation_error_shortener
 from everyvoice.utils.heavy import get_spectral_transform
+from torch.nn.utils.rnn import pad_sequence
 
 from .config import HiFiGANConfig
 from .model import HiFiGAN, HiFiGANGenerator
@@ -54,13 +55,20 @@ def load_hifigan_from_checkpoint(
 
 
 def synthesize_data(
-    data: torch.Tensor, model: HiFiGAN, config: HiFiGANConfig
+    data: torch.Tensor,
+    model: HiFiGAN,
+    config: HiFiGANConfig,
+    lengths: torch.Tensor | None = None,
 ) -> tuple[np.ndarray, int]:
     """Synthesize a batch of waveforms from spectral features
 
     Args:
         data (Tensor): data tensor, expects output from feature prediction network to be size (b=batch_size, k=n_mels, t=number_of_frames,)
         ckpt (dict): HiFiGANLightning checkpoint, expects checkpoint to have a 'hyper_parameters.config' key and HiFiGANConfig object value as well as a 'state_dict' key with model weight as the value
+        lengths (Tensor): optional, size (b,), the number of valid frames of each
+            item in data. If given, each item's waveform is the same as when
+            synthesized alone, with zeros after it; without it, the padding
+            frames of shorter items change the end of their waveforms.
     Returns:
         tuple[np.ndarray, int]: a B, T array of the synthesized audio and the sampling rate
     """
@@ -72,7 +80,7 @@ def synthesize_data(
             model.generator.post_n_fft // 4,
         ).to(data.device)
         with torch.no_grad():
-            mag, phase = model.generator(data)
+            mag, phase = model.generator(data, lengths)
         # We can remove this once the fix for https://github.com/pytorch/pytorch/issues/119088 is merged
         if mag.device.type == "mps" or phase.device.type == "mps":
             logger.warning(
@@ -81,10 +89,26 @@ def synthesize_data(
             mag = mag.to("cpu")
             phase = phase.to("cpu")
             inverse_spectral_transform.to("cpu")
-        wavs = inverse_spectral_transform(mag * torch.exp(phase * 1j)).unsqueeze(-2)
+        if lengths is None:
+            wavs = inverse_spectral_transform(mag * torch.exp(phase * 1j))
+        else:
+            # One item at a time, over its own frames only: the inverse STFT
+            # divides by the sum of the overlapping windows, which would
+            # otherwise include those of the padding frames.
+            n_frames = model.generator.get_output_lengths(lengths).tolist()
+            wavs = pad_sequence(
+                [
+                    inverse_spectral_transform(
+                        mag[i, :, :n] * torch.exp(phase[i, :, :n] * 1j)
+                    )
+                    for i, n in enumerate(n_frames)
+                ],
+                batch_first=True,
+            )
+        wavs = wavs.unsqueeze(-2)
     else:
         with torch.no_grad():
-            wavs = model.generator(data)
+            wavs = model.generator(data, lengths)
     return (
         wavs.cpu(),
         config.preprocessing.audio.output_sampling_rate,
