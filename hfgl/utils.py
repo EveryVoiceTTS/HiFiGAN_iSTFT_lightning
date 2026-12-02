@@ -55,13 +55,13 @@ def load_hifigan_from_checkpoint(
 
 
 def synthesize_data(
-    data: torch.Tensor, model: HiFiGAN, config: HiFiGANConfig
+    data: torch.Tensor, model: "HiFiGAN | HiFiGANGenerator", config: HiFiGANConfig
 ) -> tuple[np.ndarray, int]:
     """Synthesize a batch of waveforms from spectral features
 
     Args:
         data (Tensor): data tensor, expects output from feature prediction network to be size (b=batch_size, k=n_mels, t=number_of_frames,)
-        ckpt (dict): HiFiGANLightning checkpoint, expects checkpoint to have a 'hyper_parameters.config' key and HiFiGANConfig object value as well as a 'state_dict' key with model weight as the value
+        model (HiFiGAN | HiFiGANGenerator): HiFiGAN_iSTFT_lightning checkpoint, expects model.generator to be the model generator
     Returns:
         tuple[np.ndarray, int]: a B, T array of the synthesized audio and the sampling rate
     """
