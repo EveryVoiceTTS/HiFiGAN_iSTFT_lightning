@@ -20,9 +20,7 @@ def sizeof_fmt(num, suffix="B"):
     return f"{num:.1f}Yi{suffix}"
 
 
-def load_hifigan_from_checkpoint(
-    ckpt: dict, device
-) -> tuple[HiFiGAN | HiFiGANGenerator, HiFiGANConfig]:
+def load_hifigan_from_checkpoint(ckpt: dict, device) -> HiFiGAN | HiFiGANGenerator:
     config: dict | HiFiGANConfig = ckpt["hyper_parameters"]["config"]
     if isinstance(config, dict):
         from pydantic import ValidationError
@@ -51,11 +49,11 @@ def load_hifigan_from_checkpoint(
     model.generator.eval()
     model.generator.remove_weight_norm()
 
-    return model, config
+    return model
 
 
 def synthesize_data(
-    data: torch.Tensor, model: "HiFiGAN | HiFiGANGenerator", config: HiFiGANConfig
+    data: torch.Tensor, model: "HiFiGAN | HiFiGANGenerator"
 ) -> tuple[np.ndarray, int]:
     """Synthesize a batch of waveforms from spectral features
 
@@ -65,6 +63,7 @@ def synthesize_data(
     Returns:
         tuple[np.ndarray, int]: a B, T array of the synthesized audio and the sampling rate
     """
+    config = model.config
     if config.model.istft_layer:
         inverse_spectral_transform = get_spectral_transform(
             "istft",

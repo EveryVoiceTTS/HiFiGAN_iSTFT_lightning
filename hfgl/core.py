@@ -44,8 +44,7 @@ def load_model(
     from .utils import load_hifigan_from_checkpoint
 
     checkpoint = load_checkpoint(model_path, minimal=False, device=device)
-    model, _config = load_hifigan_from_checkpoint(checkpoint, device)
-    return model
+    return load_hifigan_from_checkpoint(checkpoint, device)
 
 
 PREPROCESS_CATEGORIES = ["audio", "spec"]

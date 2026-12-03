@@ -185,11 +185,11 @@ def synthesize(
             f"We expected the first dimension of your Mel spectrogram to correspond with the number of Mel bands declared by your model ({config_n_mels}). Instead, we found you model has the dimensions {data_size}. If your spectrogram is time-oriented, please re-run this command with the '--time-oriented' flag."
         )
     try:
-        vocoder_model, vocoder_config = load_hifigan_from_checkpoint(checkpoint, device)
+        vocoder_model = load_hifigan_from_checkpoint(checkpoint, device)
     except (TypeError, ValidationError) as e:
         logger.error(f"Unable to load {generator_path}: {e}")
         sys.exit(1)
-    wav, sr = synthesize_data(data, vocoder_model, vocoder_config)  # type: ignore[arg-type]
+    wav, sr = synthesize_data(data, vocoder_model)  # type: ignore[arg-type]
     logger.info(f"Writing file {data_path}.wav")
     torchaudio.save(
         f"{data_path}.wav", wav, sr, format="wav", encoding="PCM_S", bits_per_sample=16
