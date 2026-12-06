@@ -35,6 +35,22 @@ def get_padding(kernel_size, dilation=1):
     return int((kernel_size * dilation - dilation) / 2)
 
 
+def get_frame_mask(lengths: torch.Tensor, n_frames: int) -> torch.Tensor:
+    """Mask of shape [B, 1, n_frames]: True at each item's first lengths[b] frames,
+    False at the padding after them."""
+    frames = torch.arange(n_frames, device=lengths.device)
+    return (frames[None, :] < lengths[:, None]).unsqueeze(1)
+
+
+def apply_mask(x: torch.Tensor, mask: torch.Tensor | None) -> torch.Tensor:
+    """Zero x past each item's length, if there is a mask.
+
+    Applied to the input of every convolution: convolutions zero-pad a lone
+    item at its edges, so with zeros past its end, an item padded in a batch
+    gives the same output, over its own frames, as the same item alone."""
+    return x if mask is None else x * mask
+
+
 class ResBlock1(torch.nn.Module):
     def __init__(
         self,
@@ -78,12 +94,12 @@ class ResBlock1(torch.nn.Module):
         )
         self.convs2.apply(init_weights)
 
-    def forward(self, x):
+    def forward(self, x, mask=None):
         for c1, c2 in zip(self.convs1, self.convs2):
             xt = self.config.model.activation_function(x)
-            xt = c1(xt)
+            xt = c1(apply_mask(xt, mask))
             xt = self.config.model.activation_function(xt)
-            xt = c2(xt)
+            xt = c2(apply_mask(xt, mask))
             x = xt + x
         return x
 
@@ -138,10 +154,10 @@ class ResBlock2(torch.nn.Module):
         )
         self.convs.apply(init_weights)
 
-    def forward(self, x):
+    def forward(self, x, mask=None):
         for c in self.convs:
             xt = self.config.model.activation_function(x)
-            xt = c(xt)
+            xt = c(apply_mask(xt, mask))
             x = xt + x
         return x
 
@@ -227,30 +243,63 @@ class Generator(torch.nn.Module):
         self.ups.apply(init_weights)
         self.conv_post.apply(init_weights)
 
-    def forward(self, x):
-        x = self.conv_pre(x)
+    @staticmethod
+    def _upsampled_lengths(
+        upsample: ConvTranspose1d, lengths: torch.Tensor
+    ) -> torch.Tensor:
+        """Output lengths of a transposed convolution, given its input lengths"""
+        return (
+            (lengths - 1) * upsample.stride[0]
+            - 2 * upsample.padding[0]
+            + upsample.kernel_size[0]
+        )
+
+    def get_output_lengths(self, lengths: torch.Tensor) -> torch.Tensor:
+        """Number of output frames of forward() for each item, given its number
+        of input frames: waveform samples, or iSTFT frames with istft_layer."""
+        for upsample in self.ups:
+            lengths = self._upsampled_lengths(upsample, lengths)
+        if self.config.model.istft_layer:
+            lengths = lengths + 1  # reflection_pad adds one frame at the start
+        return lengths
+
+    def forward(self, x, lengths: torch.Tensor | None = None):
+        """Vocode a batch of spectrograms x, of shape [B, n_mels, T].
+
+        lengths: optional, shape [B], the number of valid frames of each item.
+            If given, the padding after them is masked so it doesn't affect the
+            output of the valid frames, and the output past each item's end is
+            0. Without it, the padding is vocoded like any other frames.
+        """
+        mask = None
+        if lengths is not None:
+            lengths = lengths.to(x.device)
+            mask = get_frame_mask(lengths, x.size(-1))
+        x = self.conv_pre(apply_mask(x, mask))
         for i in range(self.num_upsamples):
             x = self.config.model.activation_function(x)
-            x = self.ups[i](x)
-            xs = None
-            for j in range(self.num_kernels):
-                if xs is None:
-                    xs = self.resblocks[i * self.num_kernels + j](x)
-                else:
-                    xs += self.resblocks[i * self.num_kernels + j](x)
+            x = self.ups[i](apply_mask(x, mask))
+            if lengths is not None:
+                lengths = self._upsampled_lengths(self.ups[i], lengths)
+                mask = get_frame_mask(lengths, x.size(-1))
+            xs = self.resblocks[i * self.num_kernels](x, mask)
+            for j in range(1, self.num_kernels):
+                xs += self.resblocks[i * self.num_kernels + j](x, mask)
             x = xs / self.num_kernels
         # NOTE: Changed from user provided activation to fixed leaky_relu to mimic our reference code in jik876.
         x = F.leaky_relu(x)
         if self.config.model.istft_layer:
             x = self.reflection_pad(x)
-            x = self.conv_post(x)
+            if lengths is not None:
+                mask = get_frame_mask(lengths + 1, x.size(-1))
+            x = self.conv_post(apply_mask(x, mask))
             spec = torch.exp(x[:, : self.post_n_fft // 2 + 1, :])
             phase = torch.sin(x[:, self.post_n_fft // 2 + 1 :, :])
-            return spec, phase
+            return apply_mask(spec, mask), apply_mask(phase, mask)
         else:
-            x = self.conv_post(x)
+            x = self.conv_post(apply_mask(x, mask))
             x = torch.tanh(x)
-            return x
+            return apply_mask(x, mask)
 
     def remove_weight_norm(self):
         for layer in self.ups:
