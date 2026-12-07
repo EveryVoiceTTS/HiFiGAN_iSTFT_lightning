@@ -123,7 +123,9 @@ def synthesize(
         raise ValueError(
             f"We expected the first dimension of your Mel spectrogram to correspond with the number of Mel bands declared by your model ({config_n_mels}). Instead, we found you model has the dimensions {spec_size}. If your spectrogram is time-oriented, please re-run this command with the '--time-oriented' flag."
         )
-    return synthesize_data(spec.to(vocoder.device), vocoder)
+    # Batch of one: the iSTFT generator requires a batch dimension
+    wavs, sample_rate = synthesize_data(spec.unsqueeze(0).to(vocoder.device), vocoder)
+    return wavs[0], sample_rate
 
 
 def synthesize_file(
