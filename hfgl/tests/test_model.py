@@ -117,3 +117,31 @@ class TestGlobalStepAtLoad:
 def test_load_model_missing_file(tmp_path):
     with pytest.raises(Exception):
         api.load_model(tmp_path / "does-not-exist.ckpt", accelerator="cpu")
+
+
+def test_hparams():
+    config = HiFiGANConfig(contact=TEST_CONTACT)
+    vocoder = HiFiGAN(config)
+    assert config is vocoder.hparams.config
+    assert config is vocoder.config
+
+
+def test_hifigan_vocoder_matching_freezes_before_configure_optimizers():
+    """The discriminator layers vocoder matching freezes are frozen when the
+    model is built, so a resumed run's discriminator optimizer holds the same
+    parameters as the one saved in its checkpoint."""
+    vocoder = HiFiGAN(
+        HiFiGANConfig(
+            contact=TEST_CONTACT, training={"finetune_mode": "vocoder-matching"}
+        )
+    )
+    disc_params = [*vocoder.msd.parameters(), *vocoder.mpd.parameters()]
+    trainable = [p for p in disc_params if p.requires_grad]
+    assert 0 < len(trainable) < len(disc_params)
+    (_, optim_d), _ = vocoder.configure_optimizers()
+    assert sum(len(g["params"]) for g in optim_d.param_groups) == len(trainable)
+
+    # Weights-only fine-tuning of the matched vocoder trains every layer again
+    vocoder.config = HiFiGANConfig(contact=TEST_CONTACT)
+    vocoder.update_config_settings()
+    assert all(p.requires_grad for p in disc_params)
