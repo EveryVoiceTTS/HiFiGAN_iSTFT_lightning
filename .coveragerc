@@ -1,0 +1,16 @@
+[run]
+branch = true
+source_pkgs =
+    hfgl
+    everyvoice.model.vocoder.HiFiGAN_iSTFT_lightning.hfgl
+omit =
+    *tmp*
+    */tests/*
+    */__main__.py
+
+[report]
+precision = 2
+exclude_lines =
+    pragma: no cover
+    if 0:
+    if __name__ == .__main__.:
