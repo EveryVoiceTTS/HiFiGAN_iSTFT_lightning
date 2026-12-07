@@ -1,7 +1,6 @@
 import math
 import random
 
-import numpy as np
 import torch
 from everyvoice import logger
 from everyvoice.utils import pydantic_validation_error_shortener
@@ -54,14 +53,15 @@ def load_hifigan_from_checkpoint(ckpt: dict, device) -> HiFiGAN | HiFiGANGenerat
 
 def synthesize_data(
     data: torch.Tensor, model: "HiFiGAN | HiFiGANGenerator"
-) -> tuple[np.ndarray, int]:
+) -> tuple[torch.Tensor, int]:
     """Synthesize a batch of waveforms from spectral features
 
     Args:
         data (Tensor): data tensor, expects output from feature prediction network to be size (b=batch_size, k=n_mels, t=number_of_frames,)
         model (HiFiGAN | HiFiGANGenerator): HiFiGAN_iSTFT_lightning checkpoint, expects model.generator to be the model generator
     Returns:
-        tuple[np.ndarray, int]: a B, T array of the synthesized audio and the sampling rate
+        tuple[Tensor, int]: a [B, 1, T] tensor of the synthesized audio, on the CPU,
+            and the sampling rate
     """
     config = model.config
     if config.model.istft_layer:
