@@ -7,7 +7,6 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from everyvoice import logger
-from everyvoice.model.vocoder.config import VocoderConfig
 from everyvoice.utils import plot_spectrogram
 from everyvoice.utils.heavy import (
     dynamic_range_compression_torch,
@@ -19,6 +18,7 @@ from torch.nn.utils import spectral_norm
 from torch.nn.utils.parametrizations import weight_norm
 from torch.nn.utils.parametrize import remove_parametrizations
 
+from .config import HiFiGANConfig as VocoderConfig
 from .config import HiFiGANResblock, HiFiGANTrainTypes
 
 
