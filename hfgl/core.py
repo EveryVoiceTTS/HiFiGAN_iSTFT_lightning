@@ -97,3 +97,57 @@ def train(
         nodes=nodes,
         strategy=strategy,
     )
+
+
+def synthesize(
+    spec: "torch.Tensor",
+    vocoder: "HiFiGAN | HiFiGANGenerator",
+    time_oriented: bool = False,
+) -> tuple["torch.Tensor", int]:
+    """Generate the waveform of one Mel spectrogram with vocoder, i.e., copy synthesis.
+
+    spec is [K (Mel bands), T (frames)], or [T, K] if time_oriented.
+    Returns (wav, sample_rate), where wav is [1, samples], on the CPU.
+    """
+    from .utils import synthesize_data
+
+    if time_oriented:
+        spec = spec.transpose(0, 1)
+    spec_size = spec.size()
+    config_n_mels = vocoder.config.preprocessing.audio.n_mels
+    if config_n_mels not in spec_size:
+        raise ValueError(
+            f"Your model expects a spectrogram of dimensions [K (Mel bands), T (frames)] where K == {config_n_mels} but you provided a tensor of size {spec_size}"
+        )
+    if spec_size[0] != config_n_mels:
+        raise ValueError(
+            f"We expected the first dimension of your Mel spectrogram to correspond with the number of Mel bands declared by your model ({config_n_mels}). Instead, we found you model has the dimensions {spec_size}. If your spectrogram is time-oriented, please re-run this command with the '--time-oriented' flag."
+        )
+    return synthesize_data(spec.to(vocoder.device), vocoder)
+
+
+def synthesize_file(
+    input_path: Path,
+    vocoder: "HiFiGAN | HiFiGANGenerator",
+    time_oriented: bool = False,
+    output_path: Path | None = None,
+) -> Path:
+    """Generate a wav file from a torch file containing one Mel spectrogram.
+
+    See synthesize(). Writes to output_path, by default input_path with ".wav"
+    appended, and returns it.
+    """
+    import torch
+    import torchaudio
+    from everyvoice import logger
+
+    # TODO figure out if we can convert our prepared data format to use weights only
+    spec = torch.load(input_path, map_location=vocoder.device, weights_only=False)
+    wav, sr = synthesize(spec, vocoder, time_oriented=time_oriented)
+    if output_path is None:
+        output_path = Path(f"{input_path}.wav")
+    logger.info(f"Writing file {output_path}")
+    torchaudio.save(
+        output_path, wav, sr, format="wav", encoding="PCM_S", bits_per_sample=16
+    )
+    return output_path
