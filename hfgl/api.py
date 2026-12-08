@@ -6,6 +6,8 @@ from . import core
 from .config import HiFiGANConfig
 
 if TYPE_CHECKING:
+    import torch
+
     from .model import HiFiGAN, HiFiGANGenerator
 
 
@@ -97,4 +99,53 @@ def load_model(
 
     return core.load_model(
         Path(model_path), device=get_device_from_accelerator(accelerator)
+    )
+
+
+def synthesize(
+    vocoder: "HiFiGAN | HiFiGANGenerator",
+    spec: "torch.Tensor",
+    time_oriented: bool = False,
+) -> "tuple[torch.Tensor, int]":
+    """Generate the waveform of one Mel spectrogram, i.e., perform copy synthesis.
+
+    To vocode the output of a text-to-spec model, use
+    everyvoice.api.fs2.spec_to_wav() instead, which works on batches.
+
+    Args:
+        vocoder (HiFiGAN | HiFiGANGenerator): the vocoder, see load_model()
+        spec (Tensor): the Mel spectrogram, [K (Mel bands), T (frames)]
+        time_oriented (bool): set if spec is [T (frames), K (Mel bands)] instead
+
+    Returns:
+        (wav, sample_rate), where wav is [1, samples], on the CPU, ready for
+        torchaudio.save()
+    """
+    return core.synthesize(spec, vocoder, time_oriented=time_oriented)
+
+
+def synthesize_file(
+    vocoder: "HiFiGAN | HiFiGANGenerator",
+    input_path: Path | str,
+    output_path: Path | str | None = None,
+    time_oriented: bool = False,
+) -> Path:
+    """Generate a wav file from a torch file containing one Mel spectrogram.
+
+    Args:
+        vocoder (HiFiGAN | HiFiGANGenerator): the vocoder, see load_model()
+        input_path (Path|str): a file saved with torch.save(), containing a Mel
+            spectrogram as in synthesize()
+        output_path (Path|str|None): the wav file to write; by default, input_path
+            with ".wav" appended
+        time_oriented (bool): set if the spectrogram is [T (frames), K (Mel bands)]
+
+    Returns:
+        the path of the wav file written
+    """
+    return core.synthesize_file(
+        Path(input_path),
+        vocoder,
+        time_oriented=time_oriented,
+        output_path=None if output_path is None else Path(output_path),
     )

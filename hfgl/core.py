@@ -111,17 +111,26 @@ def synthesize(
     """
     from .utils import synthesize_data
 
+    spec_shape = tuple(spec.shape)  # as passed in, before any transpose
+    expected = (
+        "[T (frames), K (Mel bands)]"
+        if time_oriented
+        else "[K (Mel bands), T (frames)]"
+    )
+    config_n_mels = vocoder.config.preprocessing.audio.n_mels
+    if spec.ndim != 2 or config_n_mels not in spec_shape:
+        raise ValueError(
+            f"Your model expects a Mel spectrogram of shape {expected} where K == {config_n_mels}, "
+            f"but your spectrogram has shape {spec_shape}."
+        )
     if time_oriented:
         spec = spec.transpose(0, 1)
-    spec_size = spec.size()
-    config_n_mels = vocoder.config.preprocessing.audio.n_mels
-    if config_n_mels not in spec_size:
+    if spec.size(0) != config_n_mels:
+        fix = "drop" if time_oriented else "pass"
         raise ValueError(
-            f"Your model expects a spectrogram of dimensions [K (Mel bands), T (frames)] where K == {config_n_mels} but you provided a tensor of size {spec_size}"
-        )
-    if spec_size[0] != config_n_mels:
-        raise ValueError(
-            f"We expected the first dimension of your Mel spectrogram to correspond with the number of Mel bands declared by your model ({config_n_mels}). Instead, we found you model has the dimensions {spec_size}. If your spectrogram is time-oriented, please re-run this command with the '--time-oriented' flag."
+            f"Your model expects a Mel spectrogram of shape {expected} where K == {config_n_mels}, "
+            f"but your spectrogram has shape {spec_shape}. If it is the other way around, "
+            f"{fix} '--time-oriented' (CLI) or time_oriented=True (API)."
         )
     # Batch of one: the iSTFT generator requires a batch dimension
     wavs, sample_rate = synthesize_data(spec.unsqueeze(0).to(vocoder.device), vocoder)
