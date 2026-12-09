@@ -59,6 +59,7 @@ def train(
     devices: str | int = "auto",
     nodes: int = 1,
     strategy: str = "ddp",
+    auto_resume: bool = False,
 ):
     """Train your Spec-to-Wav (HiFiGAN) model
 
@@ -68,6 +69,7 @@ def train(
         devices ("auto" | str | int): the number of GPUs to use on each node as a str or int; use "auto" to let PyTorch Lightning decide
         nodes (int): the number of nodes to use
         strategy (str): the strategy for data parallelization: https://pytorch-lightning.readthedocs.io/en/stable/accelerators/gpu_intermediate.html"
+        auto_resume (bool): Continue this experiment from its last checkpoint if it has one; otherwise start a new run. Enabled automatically when Slurm requeues the job.
     """
     core.train(
         config=config,
@@ -75,6 +77,7 @@ def train(
         devices=str(devices),
         nodes=nodes,
         strategy=strategy,
+        auto_resume=auto_resume,
     )
 
 

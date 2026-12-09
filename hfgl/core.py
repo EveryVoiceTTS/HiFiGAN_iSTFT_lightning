@@ -75,6 +75,7 @@ def train(
     devices: str,
     nodes: int,
     strategy: str,
+    auto_resume: bool = False,
 ):
     """Train a HiFiGAN model"""
     from everyvoice.utils import spinner
@@ -96,4 +97,5 @@ def train(
         devices=devices,
         nodes=nodes,
         strategy=strategy,
+        auto_resume=auto_resume,
     )

@@ -149,7 +149,7 @@ class HiFiGANTrainingConfig(BaseTrainingConfig):
         " 'full-state' also continues its optimizer, learning rate schedule, step and epoch, so max_steps and max_epochs count from the checkpoint's step."
         " 'vocoder-matching' loads its weights like 'weights-only', then trains on the spectrograms in 'preprocessed/synthesized_spec' instead of 'preprocessed/spec',"
         " with the early discriminator layers frozen: use it to match a pretrained spec-to-wav (vocoder) model to the outputs of a trained text-to-spec (feature prediction network) model."
-        " It also describes how this run trains, so it still applies when --auto-resume continues the run from its own last checkpoint.",
+        " It also describes how this run trains, so it still applies when auto-resume (--auto-resume or auto_resume=True) continues the run from its own last checkpoint.",
     )
 
     @model_validator(mode="before")
