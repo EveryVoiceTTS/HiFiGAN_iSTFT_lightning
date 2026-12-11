@@ -44,8 +44,7 @@ def load_model(
     from .utils import load_hifigan_from_checkpoint
 
     checkpoint = load_checkpoint(model_path, minimal=False, device=device)
-    model, _config = load_hifigan_from_checkpoint(checkpoint, device)
-    return model
+    return load_hifigan_from_checkpoint(checkpoint, device)
 
 
 PREPROCESS_CATEGORIES = ["audio", "spec"]
@@ -76,6 +75,7 @@ def train(
     devices: str,
     nodes: int,
     strategy: str,
+    auto_resume: bool = False,
 ):
     """Train a HiFiGAN model"""
     from everyvoice.utils import spinner
@@ -97,4 +97,5 @@ def train(
         devices=devices,
         nodes=nodes,
         strategy=strategy,
+        auto_resume=auto_resume,
     )
