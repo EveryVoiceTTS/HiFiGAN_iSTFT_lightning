@@ -10,6 +10,16 @@ if TYPE_CHECKING:
 
     from .model import HiFiGAN, HiFiGANGenerator
 
+__all__ = [
+    "load_config",
+    "preprocess",
+    "train",
+    "load_model",
+    "load_spec",
+    "synthesize",
+    "synthesize_file",
+]
+
 
 def load_config(
     config_file: Path | str,
@@ -37,6 +47,8 @@ def preprocess(
     """Preprocess data for spec-to-wav (HiFiGAN) training.
 
     The datasets to process are described in config.
+
+    Redundant if you already ran fs2.preprocess() in the same project.
 
     Args:
         config (HiFiGANConfig): your HiFiGAN configuration
@@ -105,6 +117,15 @@ def load_model(
     )
 
 
+def load_spec(
+    spec_path: Path | str, device: "torch.device | str" = "cpu"
+) -> "torch.Tensor":
+    """Load a Mel spectrogram from disk.
+
+    use device=vocoder.device if you're going pass this spec to synthesize()"""
+    return core.load_spec(Path(spec_path), device)
+
+
 def synthesize(
     vocoder: "HiFiGAN | HiFiGANGenerator",
     spec: "torch.Tensor",
@@ -118,11 +139,13 @@ def synthesize(
     Args:
         vocoder (HiFiGAN | HiFiGANGenerator): the vocoder, see load_model()
         spec (Tensor): the Mel spectrogram, [K (Mel bands), T (frames)]
-        time_oriented (bool): set if spec is [T (frames), K (Mel bands)] instead
+        time_oriented (bool): set if spec is time-oriented ([T, K]) instead band oriented ([K, T])
 
     Returns:
-        (wav, sample_rate), where wav is [1, samples], on the CPU, ready for
+        (wav, sample_rate), where
+            wav (torch.Tensor): [1, samples], on the CPU, ready for
         torchaudio.save()
+            sample_rate (int): number of samples per seconds of audio
     """
     return core.synthesize(spec, vocoder, time_oriented=time_oriented)
 
@@ -141,7 +164,8 @@ def synthesize_file(
             spectrogram as in synthesize()
         output_path (Path|str|None): the wav file to write; by default, input_path
             with ".wav" appended
-        time_oriented (bool): set if the spectrogram is [T (frames), K (Mel bands)]
+        time_oriented (bool): set if the spectrogram is time-oriented ([T (frames),
+            K (Mel bands)]) instead of band oriented ([K, T])
 
     Returns:
         the path of the wav file written

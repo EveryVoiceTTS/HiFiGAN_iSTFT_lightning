@@ -101,6 +101,15 @@ def train(
     )
 
 
+def load_spec(
+    spec_path: Path,
+    device: "torch.device | str",
+) -> "torch.Tensor":
+    import torch
+
+    return torch.load(spec_path, map_location=device, weights_only=False)
+
+
 def synthesize(
     spec: "torch.Tensor",
     vocoder: "HiFiGAN | HiFiGANGenerator",
@@ -109,7 +118,9 @@ def synthesize(
     """Generate the waveform of one Mel spectrogram with vocoder, i.e., copy synthesis.
 
     spec is [K (Mel bands), T (frames)], or [T, K] if time_oriented.
-    Returns (wav, sample_rate), where wav is [1, samples], on the CPU.
+    Returns (wav, sample_rate), where:
+        wav is [1, samples], on the CPU.
+        sample_rate (int): number of samples per seconds of audio, i.e., the rate in Hz
     """
     from .utils import synthesize_data
 
@@ -150,12 +161,11 @@ def synthesize_file(
     See synthesize(). Writes to output_path, by default input_path with ".wav"
     appended, and returns it.
     """
-    import torch
     import torchaudio
     from everyvoice import logger
 
     # TODO figure out if we can convert our prepared data format to use weights only
-    spec = torch.load(input_path, map_location=vocoder.device, weights_only=False)
+    spec = load_spec(input_path, vocoder.device)
     wav, sr = synthesize(spec, vocoder, time_oriented=time_oriented)
     if output_path is None:
         output_path = Path(f"{input_path}.wav")
