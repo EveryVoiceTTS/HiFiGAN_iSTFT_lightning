@@ -125,7 +125,7 @@ def synthesize(
     from .utils import synthesize_data
 
     spec_shape = tuple(spec.shape)  # as passed in, before any transpose
-    expected = (
+    expected_shape = (
         "[T (frames), K (Mel bands)]"
         if time_oriented
         else "[K (Mel bands), T (frames)]"
@@ -133,17 +133,19 @@ def synthesize(
     config_n_mels = vocoder.config.preprocessing.audio.n_mels
     if spec.ndim != 2 or config_n_mels not in spec_shape:
         raise ValueError(
-            f"Your model expects a Mel spectrogram of shape {expected} where K == {config_n_mels}, "
+            f"Your model expects a Mel spectrogram of shape {expected_shape} where K == {config_n_mels}, "
             f"but your spectrogram has shape {spec_shape}."
         )
     if time_oriented:
         spec = spec.transpose(0, 1)
     if spec.size(0) != config_n_mels:
-        fix = "drop" if time_oriented else "pass"
+        drop_or_pass = "drop" if time_oriented else "pass"
+        expected_orientation = "time" if time_oriented else "band"
+        other_orientation = "band" if time_oriented else "time"
         raise ValueError(
-            f"Your model expects a Mel spectrogram of shape {expected} where K == {config_n_mels}, "
-            f"but your spectrogram has shape {spec_shape}. If it is the other way around, "
-            f"{fix} '--time-oriented' (CLI) or time_oriented=True (API)."
+            f"Your model expects a {expected_orientation}-oriented Mel spectrogram of shape {expected_shape} where K == {config_n_mels}, "
+            f"but your spectrogram has shape {spec_shape}. If it is {other_orientation} oriented, "
+            f"{drop_or_pass} '--time-oriented' (CLI) or time_oriented=True (API)."
         )
     # Batch of one: the iSTFT generator requires a batch dimension
     wavs, sample_rate = synthesize_data(spec.unsqueeze(0).to(vocoder.device), vocoder)
