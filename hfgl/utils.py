@@ -1,7 +1,6 @@
 import math
 import random
 
-import numpy as np
 import torch
 from everyvoice import logger
 from everyvoice.utils import pydantic_validation_error_shortener
@@ -20,9 +19,7 @@ def sizeof_fmt(num, suffix="B"):
     return f"{num:.1f}Yi{suffix}"
 
 
-def load_hifigan_from_checkpoint(
-    ckpt: dict, device
-) -> tuple[HiFiGAN | HiFiGANGenerator, HiFiGANConfig]:
+def load_hifigan_from_checkpoint(ckpt: dict, device) -> HiFiGAN | HiFiGANGenerator:
     config: dict | HiFiGANConfig = ckpt["hyper_parameters"]["config"]
     if isinstance(config, dict):
         from pydantic import ValidationError
@@ -47,23 +44,26 @@ def load_hifigan_from_checkpoint(
 
     ckpt = model.check_and_upgrade_checkpoint(ckpt)
     model.load_state_dict(ckpt["state_dict"])
+    model.global_step_at_load = ckpt.get("global_step")
     model.generator.eval()
     model.generator.remove_weight_norm()
 
-    return model, config
+    return model
 
 
 def synthesize_data(
-    data: torch.Tensor, model: HiFiGAN, config: HiFiGANConfig
-) -> tuple[np.ndarray, int]:
+    data: torch.Tensor, model: "HiFiGAN | HiFiGANGenerator"
+) -> tuple[torch.Tensor, int]:
     """Synthesize a batch of waveforms from spectral features
 
     Args:
         data (Tensor): data tensor, expects output from feature prediction network to be size (b=batch_size, k=n_mels, t=number_of_frames,)
-        ckpt (dict): HiFiGANLightning checkpoint, expects checkpoint to have a 'hyper_parameters.config' key and HiFiGANConfig object value as well as a 'state_dict' key with model weight as the value
+        model (HiFiGAN | HiFiGANGenerator): HiFiGAN_iSTFT_lightning checkpoint, expects model.generator to be the model generator
     Returns:
-        tuple[np.ndarray, int]: a B, T array of the synthesized audio and the sampling rate
+        tuple[Tensor, int]: a [B, 1, T] tensor of the synthesized audio, on the CPU,
+            and the sampling rate
     """
+    config = model.config
     if config.model.istft_layer:
         inverse_spectral_transform = get_spectral_transform(
             "istft",
